@@ -12,6 +12,7 @@
 #   /secrets/chirpstack/mqtt              compte "chirpstack" du broker interne
 #   /secrets/gateway-bridge/mqtt          compte "gateway-bridge" du broker interne
 #   /secrets/mosquitto/passwd             mots de passe hachés pour le broker interne
+#   /secrets/init/admin                   mot de passe du compte admin de ChirpStack
 
 set -eu
 umask 077
@@ -24,13 +25,14 @@ tire_au_hasard() {
     fi
 }
 
-mkdir -p /secrets/commun /secrets/postgres /secrets/chirpstack /secrets/gateway-bridge /secrets/mosquitto
+mkdir -p /secrets/commun /secrets/postgres /secrets/chirpstack /secrets/gateway-bridge /secrets/mosquitto /secrets/init
 
 # valeurs de référence, jamais montées dans un autre conteneur
 tire_au_hasard /secrets/commun/postgres 32
 tire_au_hasard /secrets/commun/api_secret 64
 tire_au_hasard /secrets/commun/mqtt_chirpstack 32
 tire_au_hasard /secrets/commun/mqtt_gateway_bridge 32
+tire_au_hasard /secrets/commun/admin 24
 
 # copie dans le dossier de chaque service
 cp /secrets/commun/postgres /secrets/postgres/mot_de_passe
@@ -38,9 +40,10 @@ cp /secrets/commun/postgres /secrets/chirpstack/postgres
 cp /secrets/commun/api_secret /secrets/chirpstack/api_secret
 cp /secrets/commun/mqtt_chirpstack /secrets/chirpstack/mqtt
 cp /secrets/commun/mqtt_gateway_bridge /secrets/gateway-bridge/mqtt
+cp /secrets/commun/admin /secrets/init/admin
 
 # fichier de mots de passe du broker interne (refait à chaque démarrage)
-: > /secrets/mosquitto/passwd
+rm -f /secrets/mosquitto/passwd && : > /secrets/mosquitto/passwd
 mosquitto_passwd -b /secrets/mosquitto/passwd chirpstack "$(cat /secrets/commun/mqtt_chirpstack)"
 mosquitto_passwd -b /secrets/mosquitto/passwd gateway-bridge "$(cat /secrets/commun/mqtt_gateway_bridge)"
 

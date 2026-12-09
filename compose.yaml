@@ -137,8 +137,35 @@ services:
     networks:
       - lorawan-lns
 
+  # --- crée passerelles, profil, application et objets par l'API, puis s'arrête
+  init:
+    build:
+      context: .
+      dockerfile: Dockerfile.init
+    # relancé tant que ChirpStack n'a pas répondu (au démarrage, ou s'il redémarre)
+    restart: on-failure
+    depends_on:
+      chirpstack:
+        condition: service_started
+    environment:
+      CHIRPSTACK: chirpstack:8080
+      FICHIER_ADMIN: /secrets/admin
+      DOSSIER_CLES: /cles
+    volumes:
+      # une AppKey par nœud : /cles/<dev_eui>/appkey
+      - lorawan-cles:/cles
+      - type: volume
+        source: lorawan-secrets
+        target: /secrets
+        read_only: true
+        volume:
+          subpath: init
+    networks:
+      - lorawan-lns
+
 volumes:
   lorawan-secrets:
+  lorawan-cles:
   postgres-data:
   redis-data:
   mosquitto-data:
