@@ -1,0 +1,14 @@
+# Droits par topic sur le broker interne LoRaWAN.
+
+# ChirpStack : dialogue avec les passerelles (région eu868) et publie
+# les événements des applications (uplink, join, ack, ...)
+user chirpstack
+topic readwrite eu868/gateway/#
+topic readwrite application/#
+
+# gateway-bridge : publie les trames reçues par les passerelles,
+# lit les commandes (downlinks) envoyées par ChirpStack
+user gateway-bridge
+topic write eu868/gateway/+/event/#
+topic write eu868/gateway/+/state/#
+topic read eu868/gateway/+/command/#

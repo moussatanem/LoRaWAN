@@ -1,0 +1,148 @@
+# Réseau LoRaWAN simulé (TP RT908) : serveur ChirpStack v4 et ses dépendances.
+#
+#   docker compose up -d
+#   interface ChirpStack (debug) : http://127.0.0.1:8090
+#
+# Aucun mot de passe dans le dépôt : le service "secrets" les tire au hasard
+# au premier démarrage (volume lorawan-secrets), chaque service ne monte que
+# son propre dossier, en lecture seule.
+
+name: lorawan
+
+services:
+  # --- génère les secrets puis s'arrête
+  secrets:
+    image: eclipse-mosquitto:2
+    entrypoint: ["/bin/sh", "/generer.sh"]
+    volumes:
+      - ./secrets/generer.sh:/generer.sh:ro
+      - lorawan-secrets:/secrets
+    network_mode: none
+
+  # --- base de données de ChirpStack (passerelles, profils, objets, sessions)
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_USER: chirpstack
+      POSTGRES_DB: chirpstack
+      POSTGRES_PASSWORD_FILE: /secrets/mot_de_passe
+    volumes:
+      - ./postgres/001-extensions.sh:/docker-entrypoint-initdb.d/001-extensions.sh:ro
+      - postgres-data:/var/lib/postgresql/data
+      - type: volume
+        source: lorawan-secrets
+        target: /secrets
+        read_only: true
+        volume:
+          subpath: postgres
+    networks:
+      - lorawan-lns
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U chirpstack -d chirpstack"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # --- cache de ChirpStack (sessions en cours, dédoublonnage des trames)
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --save 300 1 --save 60 100 --appendonly no
+    volumes:
+      - redis-data:/data
+    networks:
+      - lorawan-lns
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # --- broker interne : passerelles <-> ChirpStack <-> pilote
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    depends_on:
+      secrets:
+        condition: service_completed_successfully
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/acl:/mosquitto/config/acl:ro
+      - mosquitto-data:/mosquitto/data
+      - type: volume
+        source: lorawan-secrets
+        target: /secrets
+        read_only: true
+        volume:
+          subpath: mosquitto
+    networks:
+      - lorawan-lns
+
+  # --- serveur réseau LoRaWAN
+  chirpstack:
+    image: chirpstack/chirpstack:4
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/entrypoint.sh"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
+    volumes:
+      - ./chirpstack/chirpstack.toml:/etc/chirpstack/chirpstack.toml:ro
+      - ./chirpstack/region_eu868.toml:/etc/chirpstack/region_eu868.toml:ro
+      - ./chirpstack/entrypoint.sh:/entrypoint.sh:ro
+      - type: volume
+        source: lorawan-secrets
+        target: /secrets
+        read_only: true
+        volume:
+          subpath: chirpstack
+    ports:
+      # interface web et API, depuis la machine seulement (pour le debug)
+      - "127.0.0.1:${PORT_CHIRPSTACK:-8090}:8080"
+    networks:
+      - lorawan-lns
+
+  # --- traduit le protocole UDP des passerelles (Semtech) en MQTT pour ChirpStack
+  gateway-bridge:
+    image: chirpstack/chirpstack-gateway-bridge:4
+    restart: unless-stopped
+    entrypoint:
+      - /bin/sh
+      - -c
+      - export INTEGRATION__MQTT__AUTH__GENERIC__PASSWORD="$$(cat /secrets/mqtt)" && exec chirpstack-gateway-bridge
+    depends_on:
+      mosquitto:
+        condition: service_started
+    environment:
+      INTEGRATION__MQTT__AUTH__GENERIC__SERVERS: tcp://mosquitto:1883
+      INTEGRATION__MQTT__AUTH__GENERIC__USERNAME: gateway-bridge
+      INTEGRATION__MQTT__EVENT_TOPIC_TEMPLATE: "eu868/gateway/{{ .GatewayID }}/event/{{ .EventType }}"
+      INTEGRATION__MQTT__STATE_TOPIC_TEMPLATE: "eu868/gateway/{{ .GatewayID }}/state/{{ .StateType }}"
+      INTEGRATION__MQTT__COMMAND_TOPIC_TEMPLATE: "eu868/gateway/{{ .GatewayID }}/command/#"
+    volumes:
+      - type: volume
+        source: lorawan-secrets
+        target: /secrets
+        read_only: true
+        volume:
+          subpath: gateway-bridge
+    networks:
+      - lorawan-lns
+
+volumes:
+  lorawan-secrets:
+  postgres-data:
+  redis-data:
+  mosquitto-data:
+
+networks:
+  # serveur réseau : postgres, redis, broker interne, ChirpStack, gateway-bridge
+  lorawan-lns:

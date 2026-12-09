@@ -1,0 +1,40 @@
+# Configuration de ChirpStack v4 (serveur réseau + serveur d'application).
+# Les $VARIABLES sont remplacées au démarrage (voir entrypoint.sh) :
+# aucun secret n'est écrit dans ce fichier.
+
+[logging]
+  level="info"
+
+[postgresql]
+  dsn="postgres://chirpstack:$POSTGRES_PASS@postgres/chirpstack?sslmode=disable"
+  max_open_connections=10
+  min_idle_connections=0
+
+[redis]
+  servers=["redis://redis/"]
+  tls_enabled=false
+  cluster=false
+
+[network]
+  net_id="000000"
+  # une seule région : l'Europe (868 MHz)
+  enabled_regions=["eu868"]
+  # trames identiques reçues par plusieurs passerelles pendant ce délai :
+  # ChirpStack n'en garde qu'une (scénario "deux passerelles")
+  deduplication_delay="200ms"
+
+[api]
+  bind="0.0.0.0:8080"
+  # signe les jetons de l'API et de l'interface web
+  secret="$API_SECRET"
+
+# les événements des applications (uplink, join, ack...) sont publiés sur le broker interne
+[integration]
+  enabled=["mqtt"]
+
+  [integration.mqtt]
+    server="tcp://mosquitto:1883/"
+    username="chirpstack"
+    password="$MQTT_PASS"
+    json=true
+    client_id="chirpstack-integration"
