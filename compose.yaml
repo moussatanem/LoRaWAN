@@ -9,6 +9,18 @@
 
 name: lorawan
 
+# paramètres communs aux passerelles simulées
+x-passerelle: &passerelle
+  build:
+    context: .
+    dockerfile: Dockerfile.passerelle
+  restart: unless-stopped
+  depends_on:
+    - gateway-bridge
+  networks:
+    - lorawan-radio
+    - lorawan-lns
+
 services:
   # --- génère les secrets puis s'arrête
   secrets:
@@ -163,6 +175,29 @@ services:
     networks:
       - lorawan-lns
 
+  # --- passerelles simulées : radio UDP côté nœuds, protocole Semtech côté gateway-bridge
+  passerelle-1:
+    <<: *passerelle
+    environment:
+      GATEWAY_ID: "0016c001f0000001"
+      BRIDGE_HOST: gateway-bridge
+      BRIDGE_PORT: "1700"
+      RADIO_PORT: "1680"
+      # proche des nœuds
+      RSSI_MOYEN: "-75"
+      SNR_MOYEN: "9"
+
+  passerelle-2:
+    <<: *passerelle
+    environment:
+      GATEWAY_ID: "0016c001f0000002"
+      BRIDGE_HOST: gateway-bridge
+      BRIDGE_PORT: "1700"
+      RADIO_PORT: "1680"
+      # plus loin : moins bonne réception
+      RSSI_MOYEN: "-105"
+      SNR_MOYEN: "2"
+
 volumes:
   lorawan-secrets:
   lorawan-cles:
@@ -171,5 +206,7 @@ volumes:
   mosquitto-data:
 
 networks:
-  # serveur réseau : postgres, redis, broker interne, ChirpStack, gateway-bridge
+  # serveur réseau : postgres, redis, broker interne, ChirpStack, gateway-bridge, passerelles
   lorawan-lns:
+  # « radio » LoRa : nœuds et passerelles, sans accès au serveur réseau
+  lorawan-radio:

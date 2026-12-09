@@ -1,0 +1,10 @@
+FROM python:3.12-slim
+
+WORKDIR /app
+ENV PYTHONUNBUFFERED=1
+
+COPY radio.py passerelle.py ./
+
+EXPOSE 1680/udp
+
+CMD ["python", "passerelle.py"]
