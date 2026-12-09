@@ -1,1 +1,2 @@
 chirpstack-api==4.20.2
+cryptography==51.0.1

@@ -21,6 +21,22 @@ x-passerelle: &passerelle
     - lorawan-radio
     - lorawan-lns
 
+# paramètres communs aux nœuds : seulement sur la "radio", ils ne voient que les passerelles
+x-noeud: &noeud
+  build:
+    context: .
+    dockerfile: Dockerfile.noeud
+  restart: unless-stopped
+  depends_on:
+    init:
+      condition: service_completed_successfully
+    passerelle-1:
+      condition: service_started
+    passerelle-2:
+      condition: service_started
+  networks:
+    - lorawan-radio
+
 services:
   # --- génère les secrets puis s'arrête
   secrets:
@@ -197,6 +213,58 @@ services:
       # plus loin : moins bonne réception
       RSSI_MOYEN: "-105"
       SNR_MOYEN: "2"
+
+  # --- nœuds simulés (classe A, OTAA), chacun avec sa propre AppKey
+  capteur-1:
+    <<: *noeud
+    environment:
+      DEV_EUI: "70b3d57ed0000001"
+      FICHIER_APPKEY: /cle/appkey
+      PASSERELLES: "passerelle-1:1680,passerelle-2:1680"
+      PERIODE: "20"
+      FAULT_RATE: "0.1"
+    volumes:
+      # le nœud ne voit que sa propre AppKey
+      - type: volume
+        source: lorawan-cles
+        target: /cle
+        read_only: true
+        volume:
+          subpath: 70b3d57ed0000001
+
+  capteur-2:
+    <<: *noeud
+    environment:
+      DEV_EUI: "70b3d57ed0000002"
+      FICHIER_APPKEY: /cle/appkey
+      PASSERELLES: "passerelle-1:1680,passerelle-2:1680"
+      PERIODE: "20"
+      FAULT_RATE: "0.1"
+    volumes:
+      # le nœud ne voit que sa propre AppKey
+      - type: volume
+        source: lorawan-cles
+        target: /cle
+        read_only: true
+        volume:
+          subpath: 70b3d57ed0000002
+
+  capteur-3:
+    <<: *noeud
+    environment:
+      DEV_EUI: "70b3d57ed0000003"
+      FICHIER_APPKEY: /cle/appkey
+      PASSERELLES: "passerelle-1:1680,passerelle-2:1680"
+      PERIODE: "20"
+      FAULT_RATE: "0.1"
+    volumes:
+      # le nœud ne voit que sa propre AppKey
+      - type: volume
+        source: lorawan-cles
+        target: /cle
+        read_only: true
+        volume:
+          subpath: 70b3d57ed0000003
 
 volumes:
   lorawan-secrets:
