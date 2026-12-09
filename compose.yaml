@@ -224,6 +224,8 @@ services:
       PASSERELLES: "passerelle-1:1680,passerelle-2:1680"
       PERIODE: "20"
       FAULT_RATE: "0.1"
+      # scénario "rejeu" : environ une trame sur 10 est réémise à l'identique
+      REJEU_RATE: "0.1"
     volumes:
       # le nœud ne voit que sa propre AppKey
       - type: volume

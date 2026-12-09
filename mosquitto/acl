@@ -13,8 +13,9 @@ topic write eu868/gateway/+/event/#
 topic write eu868/gateway/+/state/#
 topic read eu868/gateway/+/command/#
 
-# pont vers la plateforme : lit les uplinks décodés,
+# pont vers la plateforme : lit les uplinks décodés et les trames refusées,
 # met en file les downlinks d'interrogation
 user pont
 topic read application/+/device/+/event/up
+topic read application/+/device/+/event/log
 topic write application/+/device/+/command/down

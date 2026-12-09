@@ -7,6 +7,7 @@ Il est connecté à deux brokers :
 
 Broker interne (intégration MQTT de ChirpStack, en JSON)
     application/<app>/device/<dev_eui>/event/up        uplink déchiffré et décodé par le codec
+    application/<app>/device/<dev_eui>/event/log       trame refusée (FCnt déjà vu : rejeu, ...)
     application/<app>/device/<dev_eui>/command/down    downlink à mettre en file (interrogation)
 
 Broker de la plateforme
@@ -126,11 +127,24 @@ def traiter_uplink(evenement):
     publier_compteurs()
 
 
+def traiter_log(evenement):
+    """ChirpStack signale une trame refusée : on la compte comme rejetée."""
+    code = evenement.get("code", "")
+    if code.startswith("UPLINK_F_CNT"):
+        COMPTEURS["rejected"] += 1
+        print(f"REJET {evenement['deviceInfo']['devEui']} par ChirpStack : {code} "
+              f"({evenement.get('description', '')})", flush=True)
+        publier_compteurs()
+
+
 def on_message_lns(client, userdata, msg):
     try:
         evenement = json.loads(msg.payload)
         with VERROU:
-            traiter_uplink(evenement)
+            if msg.topic.endswith("/event/log"):
+                traiter_log(evenement)
+            else:
+                traiter_uplink(evenement)
     except (ValueError, KeyError, TypeError) as e:
         print(f"Événement ChirpStack illisible sur {msg.topic} : {e}", flush=True)
 
@@ -138,7 +152,7 @@ def on_message_lns(client, userdata, msg):
 def on_connect_lns(client, userdata, flags, reason_code, properties):
     print(f"Broker interne {LNS_HOST} : {reason_code}", flush=True)
     if not reason_code.is_failure:
-        client.subscribe("application/+/device/+/event/up", qos=1)
+        client.subscribe([("application/+/device/+/event/up", 1), ("application/+/device/+/event/log", 1)])
 
 
 # ---------------------------------------------------------------- plateforme -> réseau

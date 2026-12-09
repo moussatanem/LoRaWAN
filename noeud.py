@@ -7,6 +7,8 @@ Nœud LoRaWAN simulé, classe A, activé par OTAA.
    de réception (classe A : le réseau ne peut lui parler que juste après un uplink).
 3. Interrogation : un downlink sur le FPort 2 reçu dans cette fenêtre déclenche
    tout de suite un uplink de réponse sur le FPort 2, avec des mesures fraîches.
+4. Rejeu (REJEU_RATE) : parfois, la dernière trame est réémise telle quelle, comme
+   le ferait un attaquant qui l'a enregistrée. ChirpStack doit la rejeter (FCnt déjà vu).
 
 La "radio" est simulée en UDP : chaque trame est envoyée à toutes les passerelles.
 
@@ -30,6 +32,7 @@ FICHIER_APPKEY = os.getenv("FICHIER_APPKEY", "/cle/appkey")
 PASSERELLES = os.getenv("PASSERELLES", "passerelle-1:1680,passerelle-2:1680")
 PERIODE = float(os.getenv("PERIODE", "20"))  # secondes entre deux envois de mesures
 FAULT_RATE = float(os.getenv("FAULT_RATE", "0"))  # probabilité d'une valeur hors plage
+REJEU_RATE = float(os.getenv("REJEU_RATE", "0"))  # probabilité de rejouer la dernière trame
 
 FENETRE_JOIN = 6     # secondes d'attente du Join Accept (JOIN_ACCEPT_DELAY1 = 5 s)
 RENVOI_JOIN = 10     # secondes avant un nouveau Join Request
@@ -155,7 +158,8 @@ def main():
     while True:
         debut = time.time()
         mesures = generer_mesures(batterie)
-        emettre(radio, lorawan.uplink(session, fcnt, FPORT_MESURES, encoder_mesures(mesures)))
+        trame = lorawan.uplink(session, fcnt, FPORT_MESURES, encoder_mesures(mesures))
+        emettre(radio, trame)
         print(f"Mesures envoyées (FCnt {fcnt}) : "
               f"{mesures['temperature']:.2f} °C, {mesures['humidite']:.1f} %, "
               f"{mesures['pression']:.1f} hPa, batterie {mesures['batterie']:.0f} %", flush=True)
@@ -164,6 +168,10 @@ def main():
         batterie = batterie - 0.1 if batterie > 5 else 100.0
 
         trames = ecouter(radio, session, FENETRE_RX)
+        if random.random() < REJEU_RATE:
+            # même octets, donc même FCnt et MIC valide : seul le compteur trahit le rejeu
+            emettre(radio, trame)
+            print(f"Rejeu de la trame FCnt {fcnt - 1}", flush=True)
         if any(t["fport"] == FPORT_INTERRO for t in trames):
             # réponse à l'interrogation : un nouvel uplink, suivi de sa propre fenêtre RX
             mesures = generer_mesures(batterie)
