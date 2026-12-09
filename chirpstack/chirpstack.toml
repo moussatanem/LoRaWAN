@@ -33,7 +33,7 @@
   enabled=["mqtt"]
 
   [integration.mqtt]
-    server="tcp://mosquitto:1883/"
+    server="tcp://mosquitto-lorawan:1883/"
     username="chirpstack"
     password="$MQTT_PASS"
     json=true

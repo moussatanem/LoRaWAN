@@ -12,3 +12,9 @@ user gateway-bridge
 topic write eu868/gateway/+/event/#
 topic write eu868/gateway/+/state/#
 topic read eu868/gateway/+/command/#
+
+# pont vers la plateforme : lit les uplinks décodés,
+# met en file les downlinks d'interrogation
+user pont
+topic read application/+/device/+/event/up
+topic write application/+/device/+/command/down

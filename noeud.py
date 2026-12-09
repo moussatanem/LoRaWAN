@@ -5,6 +5,8 @@ Nœud LoRaWAN simulé, classe A, activé par OTAA.
    et en déduit ses clés de session (NwkSKey, AppSKey) et son DevAddr.
 2. Toutes les PERIODE secondes : envoie ses mesures (FPort 1), puis ouvre sa fenêtre
    de réception (classe A : le réseau ne peut lui parler que juste après un uplink).
+3. Interrogation : un downlink sur le FPort 2 reçu dans cette fenêtre déclenche
+   tout de suite un uplink de réponse sur le FPort 2, avec des mesures fraîches.
 
 La "radio" est simulée en UDP : chaque trame est envoyée à toutes les passerelles.
 
@@ -33,6 +35,7 @@ FENETRE_JOIN = 6     # secondes d'attente du Join Accept (JOIN_ACCEPT_DELAY1 = 5
 RENVOI_JOIN = 10     # secondes avant un nouveau Join Request
 FENETRE_RX = 3       # secondes d'écoute après un uplink (RX1 = 1 s après l'envoi)
 FPORT_MESURES = 1
+FPORT_INTERRO = 2
 
 # les 3 canaux obligatoires en Europe
 FREQUENCES = [868.1, 868.3, 868.5]
@@ -122,7 +125,8 @@ def encoder_mesures(mesures):
 
 
 def ecouter(radio, session, duree):
-    """Fenêtre de réception de classe A : garde les trames qui nous sont destinées."""
+    """Fenêtre de réception de classe A. Renvoie les trames qui nous sont destinées."""
+    trames = []
     fin = time.time() + duree
     while time.time() < fin:
         phy = recevoir_trame(radio, max(0.01, fin - time.time()))
@@ -134,6 +138,8 @@ def ecouter(radio, session, duree):
             continue
         print(f"Downlink reçu : FCnt {trame['fcnt']}, FPort {trame['fport']}, "
               f"payload {trame['payload'].hex()}, FOpts {trame['fopts'].hex()}", flush=True)
+        trames.append(trame)
+    return trames
 
 
 def main():
@@ -147,16 +153,25 @@ def main():
     fcnt = 0
     batterie = 100.0
     while True:
+        debut = time.time()
         mesures = generer_mesures(batterie)
         emettre(radio, lorawan.uplink(session, fcnt, FPORT_MESURES, encoder_mesures(mesures)))
         print(f"Mesures envoyées (FCnt {fcnt}) : "
               f"{mesures['temperature']:.2f} °C, {mesures['humidite']:.1f} %, "
               f"{mesures['pression']:.1f} hPa, batterie {mesures['batterie']:.0f} %", flush=True)
         fcnt += 1
-        batterie = max(0.0, batterie - 0.1)
+        # batterie simulée : baisse lentement, puis "rechargée" à 100 % une fois vide
+        batterie = batterie - 0.1 if batterie > 5 else 100.0
 
-        debut = time.time()
-        ecouter(radio, session, FENETRE_RX)
+        trames = ecouter(radio, session, FENETRE_RX)
+        if any(t["fport"] == FPORT_INTERRO for t in trames):
+            # réponse à l'interrogation : un nouvel uplink, suivi de sa propre fenêtre RX
+            mesures = generer_mesures(batterie)
+            emettre(radio, lorawan.uplink(session, fcnt, FPORT_INTERRO, encoder_mesures(mesures)))
+            print(f"Réponse à l'interrogation envoyée (FCnt {fcnt})", flush=True)
+            fcnt += 1
+            ecouter(radio, session, FENETRE_RX)
+
         # le reste de la période : radio éteinte (classe A), les trames reçues sont perdues
         time.sleep(max(0.0, PERIODE - (time.time() - debut)))
         while radio.recevoir(0.01) is not None:

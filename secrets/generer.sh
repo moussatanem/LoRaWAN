@@ -11,6 +11,7 @@
 #   /secrets/chirpstack/api_secret        clé de signature des jetons de l'API ChirpStack
 #   /secrets/chirpstack/mqtt              compte "chirpstack" du broker interne
 #   /secrets/gateway-bridge/mqtt          compte "gateway-bridge" du broker interne
+#   /secrets/pont/mqtt                    compte "pont" du broker interne (pont vers la plateforme)
 #   /secrets/mosquitto/passwd             mots de passe hachés pour le broker interne
 #   /secrets/init/admin                   mot de passe du compte admin de ChirpStack
 
@@ -25,13 +26,14 @@ tire_au_hasard() {
     fi
 }
 
-mkdir -p /secrets/commun /secrets/postgres /secrets/chirpstack /secrets/gateway-bridge /secrets/mosquitto /secrets/init
+mkdir -p /secrets/commun /secrets/postgres /secrets/chirpstack /secrets/gateway-bridge /secrets/mosquitto /secrets/init /secrets/pont
 
 # valeurs de référence, jamais montées dans un autre conteneur
 tire_au_hasard /secrets/commun/postgres 32
 tire_au_hasard /secrets/commun/api_secret 64
 tire_au_hasard /secrets/commun/mqtt_chirpstack 32
 tire_au_hasard /secrets/commun/mqtt_gateway_bridge 32
+tire_au_hasard /secrets/commun/mqtt_pont 32
 tire_au_hasard /secrets/commun/admin 24
 
 # copie dans le dossier de chaque service
@@ -40,12 +42,14 @@ cp /secrets/commun/postgres /secrets/chirpstack/postgres
 cp /secrets/commun/api_secret /secrets/chirpstack/api_secret
 cp /secrets/commun/mqtt_chirpstack /secrets/chirpstack/mqtt
 cp /secrets/commun/mqtt_gateway_bridge /secrets/gateway-bridge/mqtt
+cp /secrets/commun/mqtt_pont /secrets/pont/mqtt
 cp /secrets/commun/admin /secrets/init/admin
 
 # fichier de mots de passe du broker interne (refait à chaque démarrage)
 rm -f /secrets/mosquitto/passwd && : > /secrets/mosquitto/passwd
 mosquitto_passwd -b /secrets/mosquitto/passwd chirpstack "$(cat /secrets/commun/mqtt_chirpstack)"
 mosquitto_passwd -b /secrets/mosquitto/passwd gateway-bridge "$(cat /secrets/commun/mqtt_gateway_bridge)"
+mosquitto_passwd -b /secrets/mosquitto/passwd pont "$(cat /secrets/commun/mqtt_pont)"
 
 # chaque dossier appartient à l'utilisateur du service qui le lit
 chown -R 70:70 /secrets/postgres            # postgres (image alpine)

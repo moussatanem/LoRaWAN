@@ -15,7 +15,7 @@
 
       [regions.gateway.backend.mqtt]
         topic_prefix="eu868"
-        server="tcp://mosquitto:1883"
+        server="tcp://mosquitto-lorawan:1883"
         username="chirpstack"
         password="$MQTT_PASS"
         qos=0

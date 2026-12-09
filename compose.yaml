@@ -90,8 +90,9 @@ services:
       timeout: 5s
       retries: 10
 
-  # --- broker interne : passerelles <-> ChirpStack <-> pilote
-  mosquitto:
+  # --- broker interne : passerelles <-> ChirpStack <-> pont vers la plateforme
+  # (nommé mosquitto-lorawan pour ne pas se confondre avec le broker de la plateforme)
+  mosquitto-lorawan:
     image: eclipse-mosquitto:2
     restart: unless-stopped
     depends_on:
@@ -100,7 +101,7 @@ services:
     volumes:
       - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - ./mosquitto/acl:/mosquitto/config/acl:ro
-      - mosquitto-data:/mosquitto/data
+      - mosquitto-lorawan-data:/mosquitto/data
       - type: volume
         source: lorawan-secrets
         target: /secrets
@@ -120,7 +121,7 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      mosquitto:
+      mosquitto-lorawan:
         condition: service_started
     volumes:
       - ./chirpstack/chirpstack.toml:/etc/chirpstack/chirpstack.toml:ro
@@ -147,10 +148,10 @@ services:
       - -c
       - export INTEGRATION__MQTT__AUTH__GENERIC__PASSWORD="$$(cat /secrets/mqtt)" && exec chirpstack-gateway-bridge
     depends_on:
-      mosquitto:
+      mosquitto-lorawan:
         condition: service_started
     environment:
-      INTEGRATION__MQTT__AUTH__GENERIC__SERVERS: tcp://mosquitto:1883
+      INTEGRATION__MQTT__AUTH__GENERIC__SERVERS: tcp://mosquitto-lorawan:1883
       INTEGRATION__MQTT__AUTH__GENERIC__USERNAME: gateway-bridge
       INTEGRATION__MQTT__EVENT_TOPIC_TEMPLATE: "eu868/gateway/{{ .GatewayID }}/event/{{ .EventType }}"
       INTEGRATION__MQTT__STATE_TOPIC_TEMPLATE: "eu868/gateway/{{ .GatewayID }}/state/{{ .StateType }}"
@@ -271,7 +272,7 @@ volumes:
   lorawan-cles:
   postgres-data:
   redis-data:
-  mosquitto-data:
+  mosquitto-lorawan-data:
 
 networks:
   # serveur réseau : postgres, redis, broker interne, ChirpStack, gateway-bridge, passerelles
