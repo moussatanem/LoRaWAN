@@ -32,8 +32,9 @@ capteur-1..3 ──lorawan-radio (UDP)──> passerelle-1, passerelle-2
                                         │ protocole UDP Semtech (packet forwarder)
                                         v
                                    gateway-bridge ──> mosquitto-lorawan <──> chirpstack ── postgres, redis
+                                                   (MQTT/TLS 8883)
                                                           │
-                                                        pont ──> broker de la plateforme
+                                                        pont ──> broker de la plateforme (MQTT/TLS 8883)
 ```
 
 | Fichier | Rôle |
@@ -78,6 +79,18 @@ sur le FPort 2 (`success`). Sans réponse en 60 s (une période de 20 s + marge)
 
 Un nœud sans uplink depuis 90 s est publié `offline`, puis `online` à son retour.
 
+Reprise après un redémarrage du pont, comme une vraie passerelle :
+
+- broker de la plateforme : session MQTT 5 persistante ; une demande publiée pendant l'arrêt
+  est remise à la reconnexion avec sa durée de vie restante, qui sert d'échéance. Le PUBACK
+  n'est envoyé qu'une fois la demande enregistrée ; une demande remise deux fois est
+  reconnue à son `request_id` ;
+- broker interne : session persistante aussi, et ChirpStack publie ses événements en QoS 1
+  (`qos=1`) : les uplinks reçus pendant l'arrêt du pont lui sont remis à la reconnexion ;
+- interrogations en cours et application de chaque nœud enregistrées dans `FICHIER_ETAT`
+  (volume `pont-lorawan-data`) : la réponse d'un nœud arrivée après le redémarrage est
+  rattachée à sa demande.
+
 ## Scénarios
 
 | Scénario | Mécanisme | Où le voir |
@@ -86,6 +99,7 @@ Un nœud sans uplink depuis 90 s est publié `offline`, puis `online` à son ret
 | Rejeu d'une trame | `REJEU_RATE` (capteur-1) réémet la dernière trame telle quelle ; ChirpStack la refuse car son FCnt est déjà vu (`skip_fcnt_check=false`) et publie un événement `log` `UPLINK_F_CNT_RETRANSMISSION`, que le pont compte comme rejeté | `docker compose logs capteur-1 pont-lorawan`, compteur « Rejetés » LoRaWAN |
 | Arrêt d'un nœud | plus d'uplink : en retard (45 s), perdu (90 s) ; au redémarrage, nouveau join (DevNonce aléatoire), FCnt repart de 0 | dashboard |
 | Redémarrage d'un broker | reconnexion automatique du pont, de ChirpStack et du gateway-bridge, réabonnement à chaque connexion | `docker compose restart mosquitto-lorawan` |
+| Redémarrage du pont | sessions persistantes sur les deux brokers, interrogations sur disque | `docker compose kill pont-lorawan` pendant une interrogation |
 
 ## Sécurité
 
@@ -95,13 +109,19 @@ Un nœud sans uplink depuis 90 s est publié `offline`, puis `online` à son ret
 - Le mot de passe `admin/admin` de ChirpStack est remplacé au premier démarrage.
 - Une AppKey aléatoire par nœud (volume `lorawan-cles`) ; un nœud ne monte que la sienne.
 - Broker interne : authentification, un compte par service, droits par topic (`mosquitto/acl`).
+- Broker interne en **TLS uniquement** (8883) : le service `secrets` crée une autorité de
+  certification propre au réseau et le certificat du broker (nom `mosquitto-lorawan`).
+  ChirpStack, le gateway-bridge et le pont vérifient ce certificat avec `ca.crt` avant
+  d'envoyer leur mot de passe. La clé de la CA ne quitte pas `lorawan-secrets/ca`.
 
 ### Non protégé
 
 - La radio simulée est de l'UDP en clair : tout conteneur du réseau `lorawan-radio` peut
   émettre ou écouter (le contenu reste chiffré et signé par LoRaWAN).
-- Pas de TLS sur le broker interne, l'API gRPC ni l'interface web de ChirpStack
-  (l'interface n'écoute que sur 127.0.0.1).
+- Pas de TLS sur PostgreSQL, Redis, l'API gRPC ni l'interface web de ChirpStack (réseau
+  interne ; l'interface n'écoute que sur 127.0.0.1).
+- Passerelles → gateway-bridge en protocole UDP Semtech, sans chiffrement de transport
+  (c'est le protocole ; les trames LoRaWAN restent chiffrées).
 - JoinEUI à zéro, pas de serveur de join séparé : ChirpStack détient toutes les AppKey.
 - Le downlink d'interrogation n'est pas confirmé ; la réponse du nœud fait office d'accusé.
 - LoRaWAN 1.0.3 : une seule clé racine par nœud (pas de NwkKey / AppKey séparées comme en 1.1).

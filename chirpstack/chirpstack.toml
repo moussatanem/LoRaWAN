@@ -33,8 +33,12 @@
   enabled=["mqtt"]
 
   [integration.mqtt]
-    server="tcp://mosquitto-lorawan:1883/"
+    # TLS : ChirpStack vérifie le certificat du broker avec la CA du réseau
+    server="ssl://mosquitto-lorawan:8883/"
+    ca_cert="/secrets/ca.crt"
     username="chirpstack"
     password="$MQTT_PASS"
     json=true
     client_id="chirpstack-integration"
+    # QoS 1 : le broker garde les événements pour le pont (session persistante) s'il est arrêté
+    qos=1

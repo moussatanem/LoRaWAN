@@ -15,7 +15,8 @@
 
       [regions.gateway.backend.mqtt]
         topic_prefix="eu868"
-        server="tcp://mosquitto-lorawan:1883"
+        server="ssl://mosquitto-lorawan:8883"
+        ca_cert="/secrets/ca.crt"
         username="chirpstack"
         password="$MQTT_PASS"
         qos=0

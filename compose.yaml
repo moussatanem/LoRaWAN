@@ -15,6 +15,8 @@ x-passerelle: &passerelle
     context: .
     dockerfile: Dockerfile.passerelle
   restart: unless-stopped
+  # tini en PID 1 : SIGTERM transmis au programme Python (arrêt immédiat)
+  init: true
   depends_on:
     - gateway-bridge
   networks:
@@ -27,6 +29,8 @@ x-noeud: &noeud
     context: .
     dockerfile: Dockerfile.noeud
   restart: unless-stopped
+  # tini en PID 1 : SIGTERM transmis au programme Python (arrêt immédiat)
+  init: true
   depends_on:
     init:
       condition: service_completed_successfully
@@ -40,7 +44,10 @@ x-noeud: &noeud
 services:
   # --- génère les secrets puis s'arrête
   secrets:
-    image: eclipse-mosquitto:2
+    # mosquitto_passwd et openssl (CA et certificat TLS du broker interne)
+    build:
+      context: .
+      dockerfile: Dockerfile.secrets
     entrypoint: ["/bin/sh", "/generer.sh"]
     volumes:
       - ./secrets/generer.sh:/generer.sh:ro
@@ -151,7 +158,8 @@ services:
       mosquitto-lorawan:
         condition: service_started
     environment:
-      INTEGRATION__MQTT__AUTH__GENERIC__SERVERS: tcp://mosquitto-lorawan:1883
+      INTEGRATION__MQTT__AUTH__GENERIC__SERVERS: ssl://mosquitto-lorawan:8883
+      INTEGRATION__MQTT__AUTH__GENERIC__CA_CERT: /secrets/ca.crt
       INTEGRATION__MQTT__AUTH__GENERIC__USERNAME: gateway-bridge
       INTEGRATION__MQTT__EVENT_TOPIC_TEMPLATE: "eu868/gateway/{{ .GatewayID }}/event/{{ .EventType }}"
       INTEGRATION__MQTT__STATE_TOPIC_TEMPLATE: "eu868/gateway/{{ .GatewayID }}/state/{{ .StateType }}"
